@@ -9,6 +9,19 @@ Godot version of Astra. The browser build (pranavtalwar999-byte/astra, live at a
 - `assets/characters/veer/veer.glb`: Veer with the repaired leg rig and 30 mocap clips (built by `tools/pack_veer.mjs`). Textures veer_a/n/r.jpg are applied in code.
 - `assets/models/houses/kerala_tharavadu.glb`, `chola_house.glb`: uncompressed (Godot cannot import EXT_meshopt_compression / KHR_mesh_quantization).
 
+## The valley (scripts/world/)
+- `tools/bake_world.py` (numpy) bakes everything heavy into `assets/world/*.bin`: 513x513 heights + normals (1 m grid, x,z = index - 256), the coarse 16 m mountain ring out to 1.5 km, grass batches (ready MultiMesh buffers, 32 m chunks) and tree/palm/banana cells (128 m). GDScript only loads them; never compute noise per vertex in GDScript (it took >60 s). Re-run the bake after changing the land: `python3 tools/bake_world.py <project dir>`.
+- The river path, water levels and village/gate boxes are duplicated in `bake_world.py`, `landscape.gd` and `shaders/terrain.gdshader`; change all three together.
+- Layout: village flat at y=0 (box 34x46 + 28 m blend). The big river flows east->west at `big_z(x)` (~z -135, half width ~30 m, level about -7) below a bluff; the tributary (`river_x(z)`) runs north past the village and joins it at `conf_z`. The raja gopuram (`gate.gd`, user's model `assets/models/temple/dravidian_raja_gopuram.glb`, scale 1.25) stands at z=-80 on the bluff; a flat empty site for the second temple is on the north bank at z=-195 (`FAR_Z`). A bridge between them is planned.
+- `landscape.gd`: terrain chunks (64 m, auto LODs via ImporterMesh.generate_lods), skirt, ring, HeightMapShape3D collision, invisible walls at +-250.
+- `water.gd`: river ribbons (UV.y = metres downstream) with `shaders/water.gdshader` (depth tint, refraction, foam), river sounds that follow the nearest bit of river.
+- `flora.gd`: grass (`grass.gdshader`, wind gusts + bends away from Veer), procedural broadleaf trees, palms and banana plants (`foliage_leaf/bark.gdshader`, shared `wind.gdshaderinc`), drifting leaves/pollen, wind sound. Wind is set per material each frame (no global shader uniforms).
+- `sky.gd` + `shaders/sky.gdshader`: golden-hour sky with drifting FastNoiseLite clouds, low sun from the south-west. Volumetric fog is off (washed colours out, cost ~3 ms).
+- `temple.gd`: the procedural Dravidian temple ported from the browser build; kept but not placed (the user is supplying their own temple models).
+- New textures must be imported with mipmaps + VRAM compression (edit the .import: compress/mode=2, mipmaps/generate=true, normal_map=1 for *_n). Without mipmaps the terrain ran at half the frame rate.
+- The script editor overwrites files that are open in a tab when you run the game: edit open scripts through the MCP `edit_script` / `write_file` tools, not by copying files over them.
+- Shots: `ShotCam` (a spare Camera3D in the village) + `look_at_from_position` and `make_current` for screenshots; switch back with the player's Camera3D `make_current`.
+
 ## Rules
 - Jumps: `_flatten_hips` strips the clips' own hip rise (physics lifts the body), and the clip is stretched to the real airtime. `_step_up` climbs ledges up to 0.42 m.
 - The current `sprint`/`run_jump` mocap runs low and lunging; better upright run/jump clips from Mixamo are wanted.

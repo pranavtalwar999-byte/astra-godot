@@ -1,5 +1,6 @@
 extends Node3D
-## Test village: red-earth ground, your Kerala and Chola houses along a street, props in front of them.
+## Test village: your Kerala and Chola houses along a street, props in front of them, set in a valley
+## with hills, a river and a waterfall (scripts/world/landscape.gd, water.gd, flora.gd).
 
 const HOUSES := {
 	"kerala": "res://assets/models/houses/kerala_tharavadu.glb",
@@ -7,8 +8,10 @@ const HOUSES := {
 }
 const PROP_DIR := "res://assets/models/props/"
 
+var land: Landscape
+
 func _ready() -> void:
-	_ground()
+	_world()
 	# houses on both sides of the street, front door (+Z of the model) facing the street
 	var i := 0
 	for z in [-24.0, -8.0, 8.0, 24.0]:
@@ -32,33 +35,46 @@ func _ready() -> void:
 	_prop("tree_stump_01", Vector3(-1.6, 0, 14.6), 3.0, 0.55)
 	_prop("wooden_stool_01", Vector3(4.0, 0, -2.0), 0.3)
 	_prop("bananas", Vector3(4.0, 0.44, -2.0), 1.0)
-	_prop("rock_moss_set_02", Vector3(25.0, -0.1, -12.0), 0.0, 1.2, true)
 	_prop("shrub_03", Vector3(-17.5, 0, 0.0), 0.0, 1.3)
 	_prop("fern_02", Vector3(-17.0, 0, 16.0), 0.0, 1.4)
+	Landscape.blog("village props done")
 	_place_relics()
 
-func _ground() -> void:
-	var body := StaticBody3D.new()
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(400, 1, 400)
-	col.shape = box
-	col.position.y = -0.5
-	body.add_child(col)
-	var mi := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(400, 400)
-	mi.mesh = pm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = load("res://assets/textures/ground/red_mud_stones_a.jpg")
-	mat.normal_enabled = true
-	mat.normal_texture = load("res://assets/textures/ground/red_mud_stones_n.jpg")
-	mat.roughness_texture = load("res://assets/textures/ground/red_mud_stones_r.jpg")
-	mat.uv1_scale = Vector3(120, 120, 1)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mi.material_override = mat
-	body.add_child(mi)
-	add_child(body)
+func _world() -> void:
+	land = Landscape.new()
+	land.name = "Landscape"
+	add_child(land)
+	Landscape.blog("world start")
+	land.build()
+	var water := preload("res://scripts/world/water.gd").new()
+	water.name = "Water"
+	add_child(water)
+	water.setup(land)
+	Landscape.blog("water")
+	var flora := preload("res://scripts/world/flora.gd").new()
+	flora.name = "Flora"
+	add_child(flora)
+	flora.setup(land)
+	# the raja gopuram gate on the bluff above the big river (scripts/world/temple.gd, the
+	# procedural temple from the browser build, is kept but no longer placed)
+	var gate := preload("res://scripts/world/gate.gd").new()
+	gate.name = "Gate"
+	add_child(gate)
+	gate.build(Landscape.GATE_Z)
+	Landscape.blog("gate")
+	# see further down the valley: thinner haze, longer shadows
+	var env: Environment = $WorldEnvironment.environment
+	preload("res://scripts/world/sky.gd").apply(env, $Sun)
+	env.fog_density = 0.0007
+	env.fog_aerial_perspective = 0.55
+	env.fog_sky_affect = 0.6
+	# spare camera for screenshots / photo spots (make_current() + look_at_from_position() it from tools)
+	var shot := Camera3D.new()
+	shot.name = "ShotCam"
+	shot.fov = 60.0
+	add_child(shot)
+	var sun: DirectionalLight3D = $Sun
+	sun.directional_shadow_max_distance = 110.0
 
 const HOUSE_SCALE := 1.35          # bigger than life so Veer and the camera fit through doors and rooms
 
@@ -71,6 +87,7 @@ func _house(kind: String, pos: Vector3, face: float) -> void:
 	# real collision from the walls, floors, steps and pillars (the thousands of tiny roof tiles are skipped)
 	for m in h.find_children("*", "MeshInstance3D", true, false):
 		if "Tile" in m.name or "tile" in m.name:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # the roof deck under them casts the shadow
 			continue
 		m.create_trimesh_collision()
 	_houses.append(h)
