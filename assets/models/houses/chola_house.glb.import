@@ -3,12 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cil1uelscy2xo"
-valid=false
+uid="uid://cwebhvf2iwkqg"
+path="res://.godot/imported/chola_house.glb-9f7146b392e7edeefa045b4d60d72e24.scn"
 
 [deps]
 
-source_file="res://assets/models/houses/house_kerala.glb"
+source_file="res://assets/models/houses/chola_house.glb"
+dest_files=["res://.godot/imported/chola_house.glb-9f7146b392e7edeefa045b4d60d72e24.scn"]
 
 [params]
 

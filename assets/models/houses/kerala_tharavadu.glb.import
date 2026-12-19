@@ -3,12 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dlbf5srjsi85p"
-valid=false
+uid="uid://bmo3ntv68yy0d"
+path="res://.godot/imported/kerala_tharavadu.glb-631c5e611f8b70ff049463a00c7d971c.scn"
 
 [deps]
 
-source_file="res://assets/models/houses/house_chola.glb"
+source_file="res://assets/models/houses/kerala_tharavadu.glb"
+dest_files=["res://.godot/imported/kerala_tharavadu.glb-631c5e611f8b70ff049463a00c7d971c.scn"]
 
 [params]
 
