@@ -1,0 +1,4 @@
+.godot/
+/android/
+*.tmp
+addons/godot_mcp/cache/
