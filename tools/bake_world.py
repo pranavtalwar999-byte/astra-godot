@@ -210,7 +210,7 @@ def bilinear(A, x, z):
 def fertility(x, z):
     h = bilinear(Hd, x, z)
     ny = bilinear(NY, x, z)
-    vd = np.minimum(sd_box(x, z, 30.0, 42.0), sd_box(x, z - GATE_Z, 14.0, 9.0))
+    vd = np.minimum(np.minimum(sd_box(x, z, 30.0, 42.0), sd_box(x, z - GATE_Z, 14.0, 9.0)), sd_box(x, z + 62.0, 0.5, 21.0))   # village, gate, path
     wlv, dw = water_near(x, z)
     above = np.where(dw < 25.0, h - wlv, 10.0)
     f = ss(4, 12, vd) * ss(0.7, 2.0, above) * ss(0.86, 0.93, ny)
