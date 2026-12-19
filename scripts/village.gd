@@ -12,8 +12,8 @@ func _ready() -> void:
 	# houses on both sides of the street, front door (+Z of the model) facing the street
 	var i := 0
 	for z in [-24.0, -8.0, 8.0, 24.0]:
-		_house("kerala" if i % 2 == 0 else "chola", Vector3(-12.9, 0, z), PI / 2)
-		_house("chola" if i % 2 == 0 else "kerala", Vector3(12.9, 0, z + 4.0), -PI / 2)
+		_house("kerala" if i % 2 == 0 else "chola", Vector3(-15.5, 0, z), PI / 2)
+		_house("chola" if i % 2 == 0 else "kerala", Vector3(15.5, 0, z + 4.0), -PI / 2)
 		i += 1
 	# props in front of each house and along the street
 	var rng := RandomNumberGenerator.new()
@@ -32,9 +32,10 @@ func _ready() -> void:
 	_prop("tree_stump_01", Vector3(-1.6, 0, 14.6), 3.0, 0.55)
 	_prop("wooden_stool_01", Vector3(4.0, 0, -2.0), 0.3)
 	_prop("bananas", Vector3(4.0, 0.44, -2.0), 1.0)
-	_prop("rock_moss_set_02", Vector3(20.0, -0.1, -10.0), 0.0, 1.2, true)
+	_prop("rock_moss_set_02", Vector3(25.0, -0.1, -12.0), 0.0, 1.2, true)
 	_prop("shrub_03", Vector3(-17.5, 0, 0.0), 0.0, 1.3)
 	_prop("fern_02", Vector3(-17.0, 0, 16.0), 0.0, 1.4)
+	_place_relics()
 
 func _ground() -> void:
 	var body := StaticBody3D.new()
@@ -59,21 +60,45 @@ func _ground() -> void:
 	body.add_child(mi)
 	add_child(body)
 
+const HOUSE_SCALE := 1.35          # bigger than life so Veer and the camera fit through doors and rooms
+
 func _house(kind: String, pos: Vector3, face: float) -> void:
 	var h: Node3D = load(HOUSES[kind]).instantiate()
 	h.position = pos
 	h.rotation.y = face
+	h.scale = Vector3.ONE * HOUSE_SCALE
 	add_child(h)
-	# a collision box around the house (footprint from the model's own bounds)
-	var aabb := _bounds(h)
-	var body := StaticBody3D.new()
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(aabb.size.x - 0.3, aabb.size.y, aabb.size.z - 0.3)
-	col.shape = box
-	col.position = aabb.get_center()
-	body.add_child(col)
-	h.add_child(body)
+	# real collision from the walls, floors, steps and pillars (the thousands of tiny roof tiles are skipped)
+	for m in h.find_children("*", "MeshInstance3D", true, false):
+		if "Tile" in m.name or "tile" in m.name:
+			continue
+		m.create_trimesh_collision()
+	_houses.append(h)
+
+var _houses: Array[Node3D] = []
+
+## Two relics on the floor inside each house, found by casting down through the middle of the house.
+func _place_relics() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := get_world_3d().direct_space_state
+	var n := 0
+	for h in _houses:
+		var b := _bounds(h)
+		for off in [Vector3(-0.18, 0, -0.12), Vector3(0.2, 0, 0.1)]:
+			var local := b.get_center() + Vector3(b.size.x * off.x, 0, b.size.z * off.z)
+			var top := h.global_transform * Vector3(local.x, b.position.y + b.size.y * 0.55, local.z)
+			var q := PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 12.0)
+			var hit := space.intersect_ray(q)
+			if hit.is_empty():
+				continue
+			var r := preload("res://scripts/collectible.gd").new()
+			r.item_id = "relic"
+			r.item_name = "Relic"
+			r.position = hit.position + Vector3(0, 0.25, 0)
+			add_child(r)
+			n += 1
+	print("relics placed: ", n)
 
 func _bounds(n: Node3D) -> AABB:
 	var out := AABB()
