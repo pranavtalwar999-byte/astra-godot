@@ -128,7 +128,10 @@ def water_level(z):            # tributary (kept for callers that only know z)
 
 
 GATE_Z = -80.0      # the raja gopuram, on the bluff above the big river
-FAR_Z = -195.0      # site for the second temple on the north bank (flattened, empty for now)
+FAR_Z = -201.0      # the temple complex on the north bank (its gateway faces the bridge)
+# temple tank under the complex's own little bridge (between its gateway and the main shrine)
+TANK = (0.0, -197.0, 12.0, 7.5)      # centre x, centre z, half x, half z
+TANK_WL = -0.9
 
 
 def height(x, z):
@@ -146,8 +149,8 @@ def height(x, z):
     vm = 1.0 - ss(0, 28, sd_box(x, z, 34.0, 46.0))
     vm = np.maximum(vm, 1.0 - ss(0, 12, sd_box(x, z - GATE_Z, 16.0, 10.0)))
     h = h * (1 - vm)
-    fm = 1.0 - ss(0, 20, sd_box(x, z - FAR_Z, 26.0, 22.0))
-    h = h + (1.5 - h) * fm
+    fm = 1.0 - ss(0, 20, sd_box(x, z - FAR_Z, 24.0, 30.0))
+    h = h * (1 - fm)
     # big river: banks kept above the water, then the wide channel; steep bluff on the south (village) side
     wlb = wl_big(x)
     hwb = big_hw(x)
@@ -160,6 +163,10 @@ def height(x, z):
     ht = np.where(db > hwb + 3.0, np.maximum(h, wl + 0.7 - np.maximum(0, dr - 18.0) * 0.25), h)
     ht = np.minimum(ht, wl - 2.0 * (1 - ss(0, hw, dr)) + np.maximum(0, dr - hw) * 0.6)
     h = np.where(trib_on, ht, h)
+    # temple tank: stepped stone basin (two terraces) below the complex's little bridge
+    tb = sd_box(x - TANK[0], z - TANK[1], TANK[2], TANK[3])
+    tank = np.where(tb < 0, np.where(tb < -1.6, -2.6, -1.3), 0.0)
+    h = np.where(tb < 0, np.minimum(h, tank), h)
     return h
 
 
@@ -211,6 +218,7 @@ def fertility(x, z):
     h = bilinear(Hd, x, z)
     ny = bilinear(NY, x, z)
     vd = np.minimum(np.minimum(sd_box(x, z, 30.0, 42.0), sd_box(x, z - GATE_Z, 14.0, 9.0)), sd_box(x, z + 62.0, 0.5, 21.0))   # village, gate, path
+    vd = np.minimum(vd, sd_box(x, z - FAR_Z, 20.0, 27.0))
     wlv, dw = water_near(x, z)
     above = np.where(dw < 25.0, h - wlv, 10.0)
     f = ss(4, 12, vd) * ss(0.7, 2.0, above) * ss(0.86, 0.93, ny)
@@ -276,7 +284,7 @@ x = rng.uniform(-245, 245, T)
 zz = rng.uniform(-245, 245, T)
 h = bilinear(Hd, x, zz)
 ny = bilinear(NY, x, zz)
-vd = np.minimum(np.minimum(sd_box(x, zz, 30.0, 42.0), sd_box(x, zz - GATE_Z, 14.0, 9.0)), sd_box(x, zz - FAR_Z, 26.0, 22.0))
+vd = np.minimum(np.minimum(sd_box(x, zz, 30.0, 42.0), sd_box(x, zz - GATE_Z, 14.0, 9.0)), sd_box(x, zz - FAR_Z, 22.0, 30.0))
 dr = np.abs(x - river_x(zz))
 wlv, dw = water_near(x, zz)
 above = np.where(dw < 25.0, h - wlv, 10.0)
@@ -316,7 +324,7 @@ for _ in range(450):
     cand.append((bx, bz))
 bananas = 0
 for bx, bz in cand:
-    if abs(bx) < 9 or (abs(bx) < 12 and -96 < bz < -38) or (sd_box(np.array(bx), np.array(bz - GATE_Z), 13.0, 8.0) < 1.5):
+    if abs(bx) < 9 or (abs(bx) < 12 and -96 < bz < -38) or (sd_box(np.array(bx), np.array(bz - FAR_Z), 22.0, 30.0) < 2.0) or (sd_box(np.array(bx), np.array(bz - GATE_Z), 13.0, 8.0) < 1.5):
         continue
     hh = float(bilinear(Hd, np.array(bx), np.array(bz)))
     wv, dv = water_near(np.array(bx), np.array(bz))

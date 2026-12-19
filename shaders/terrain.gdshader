@@ -51,6 +51,8 @@ void fragment() {
 	// the trodden path from the street to the gopuram, and the open ground in front of the gate
 	float path = 1.0 - smoothstep(-1.0, 2.0, sd_box(xz - vec2(0.0, -62.0), vec2(3.2, 21.0)) + (nz2 - 0.5) * 3.0);
 	path = max(path, 1.0 - smoothstep(-2.0, 3.0, sd_box(xz - vec2(0.0, -80.0), vec2(13.0, 8.0)) + (nz2 - 0.5) * 6.0));
+	// the temple complex court on the north bank
+	path = max(path, 1.0 - smoothstep(-2.0, 4.0, sd_box(xz - vec2(0.0, -201.0), vec2(16.0, 27.0)) + (nz2 - 0.5) * 6.0));
 	village = max(village, path);
 	// nearest river (big river or the tributary) decides the wet bank
 	float db = abs(xz.y - big_z(xz.x)) - big_hw(xz.x);

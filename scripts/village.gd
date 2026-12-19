@@ -62,6 +62,12 @@ func _world() -> void:
 	add_child(gate)
 	gate.build(Landscape.GATE_Z)
 	Landscape.blog("gate")
+	# the bridge over the big river and the temple complex on the far bank
+	var site := preload("res://scripts/world/temple_site.gd").new()
+	site.name = "TempleSite"
+	add_child(site)
+	site.build(water.water_mat)
+	Landscape.blog("temple site")
 	# see further down the valley: thinner haze, longer shadows
 	var env: Environment = $WorldEnvironment.environment
 	preload("res://scripts/world/sky.gd").apply(env, $Sun)

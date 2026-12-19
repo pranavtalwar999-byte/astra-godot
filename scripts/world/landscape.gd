@@ -14,7 +14,7 @@ const CHUNK := 64
 const RING_HALF := 1536.0
 const RING_STEP := 16.0
 const GATE_Z := -80.0        # the raja gopuram, on the bluff above the big river
-const FAR_Z := -195.0        # flattened site on the north bank for the second temple
+const FAR_Z := -201.0        # the temple complex on the north bank (temple_site.gd)
 const VILLAGE_FLAT := Vector2(34.0, 46.0)   # this box is kept dead flat at y = 0 (houses sit there)
 const WORLD_DIR := "res://assets/world/"
 
