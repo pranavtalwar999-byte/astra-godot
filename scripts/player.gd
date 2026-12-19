@@ -183,6 +183,7 @@ func _setup_foot_ik() -> void:
 	foot_ik.configure([["mixamorigLeftUpLeg", "mixamorigLeftLeg", "mixamorigLeftFoot", 0.0],
 		["mixamorigRightUpLeg", "mixamorigRightLeg", "mixamorigRightFoot", 0.0]], "mixamorigHips", 0.1, self)
 	foot_ik.forward_axis = Vector3(0, 0, 1)
+	foot_ik.facing = model
 
 ## Dash (Shift tap) / roll (C): a burst along the input (or backwards), i-frames, afterimages.
 ## Works out of a swing too: dodging cancels the attack.
@@ -224,8 +225,8 @@ func _ghost() -> void:
 	_ghost_cd = 0.05
 	for m in model.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
-		if mi.skin == null and mi.get_parent() is BoneAttachment3D:
-			continue
+		if mi.skin == null or not (mi.mesh is ArrayMesh):
+			continue                   # only the skinned body: the sword and the trail are not baked
 		var baked := mi.bake_mesh_from_current_skeleton_pose()
 		if baked == null:
 			continue

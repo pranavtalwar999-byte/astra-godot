@@ -1,6 +1,6 @@
 extends Node3D
 ## The village: houses scattered round a plaza with a big shade tree (layout baked by
-## tools/bake_world.py into assets/world/village.json), packed-earth yards and flagstone lanes,
+## tools/bake_world.py into assets/world/village.json), packed-earth yards and dirt lanes lined with bushes,
 ## furniture in every house, one treasure chest, breakable pots/baskets/crates, lanterns at the
 ## doors and villagers, all set in the valley (scripts/world/*.gd).
 
@@ -345,7 +345,8 @@ func _temple_lights() -> void:
 			if p != null:
 				_diya(p, 1.6)
 				if k % 2 == 0:
-					_lamp_light(p + Vector3(0, 0.6, 0), 2.4, 11.0)
+					var bl := _lamp_light(p + Vector3(0, 0.6, 0), 2.4, 11.0)
+					bl.distance_fade_begin = 160.0
 			k += 1
 		z -= 7.0
 	# the temple complex: lamps on the open floors (not on roofs), a grid over the court
@@ -355,8 +356,24 @@ func _temple_lights() -> void:
 			var p = ray.call(float(gx), float(gz), 40.0)
 			if p != null and p.y < 3.5 and n < 22:
 				_diya(p, 2.0)
-				_lamp_light(p + Vector3(0, 1.2, 0), 3.0, 14.0)
+				var li := _lamp_light(p + Vector3(0, 1.2, 0), 3.0, 14.0)
+				li.distance_fade_begin = 220.0          # the temple should read from across the river
 				n += 1
+	# warm uplights washing the temple towers, so the silhouette reads from the bridge
+	for spot in [[Vector3(-9, 0.6, -186), Vector3(-3, 22, -214)], [Vector3(9, 0.6, -186), Vector3(3, 22, -214)],
+			[Vector3(0, 0.6, -184), Vector3(0, 30, -230)], [Vector3(-14, 0.6, -205), Vector3(-6, 14, -222)],
+			[Vector3(14, 0.6, -205), Vector3(6, 14, -222)]]:
+		var sl := SpotLight3D.new()
+		sl.light_color = Color(1.0, 0.66, 0.36)
+		sl.spot_range = 55.0
+		sl.spot_angle = 28.0
+		sl.spot_attenuation = 0.6
+		sl.shadow_enabled = false
+		sl.set_meta("base", 7.0)
+		sl.set_meta("ph", rng.randf() * TAU)
+		sl.add_to_group("night_lamp")
+		add_child(sl)
+		sl.look_at_from_position(spot[0], spot[1], Vector3.UP)
 
 func _stone() -> StandardMaterial3D:
 	var stone := StandardMaterial3D.new()
@@ -473,7 +490,7 @@ func _interiors() -> void:
 func _cull_small_things() -> void:
 	var skip := ["Landscape", "Water", "Flora", "Gate", "TempleSite", "Villagers", "VetalaLair", "Player", "PlazaStone"]
 	for c in get_children():
-		if c in _houses or c.name in skip or not (c is Node3D):
+		if not (c is Node3D) or c.name in skip or (c as Node3D) in _houses:
 			continue
 		var list: Array = c.find_children("*", "GeometryInstance3D", true, false)
 		if c is GeometryInstance3D:

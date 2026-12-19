@@ -2,3 +2,4 @@
 /android/
 *.tmp
 addons/godot_mcp/cache/
+addons/terrain_3d/

@@ -28,3 +28,9 @@ Godot version of Astra. The browser build (pranavtalwar999-byte/astra, live at a
 - Run speed 5.6 m/s plays the `sprint` clip at speed / 4.58; the model is lifted 0.22 m (`hip_lift`) because the clips were grounded at the old ankle height. Replace with foot IK later.
 - Godot keeps a failed import as `valid=false` and won't retry: give a fixed file a new name to force a re-import.
 - After work, sync the Mac project to this repo and push.
+
+## Terrain3D, the MCP cache, syncing (Dec 20)
+- Terrain3D 1.1.0 (`addons/terrain_3d`, not in git: unzip `Terrain3D_v1.1.0-stable.zip` from its GitHub releases into `addons/`) draws the valley floor when installed (`Landscape.USE_TERRAIN3D`); `tools/bake_terrain3d.py` writes its control/colour maps to `assets/world/t3d/`. Collision stays our HeightMapShape3D. API names: `Terrain3DAssets.set_texture_asset`, material `auto_shader_enabled`. Removing the addon while the editor runs crashes the editor.
+- `addons/godot_mcp/cache/` must keep its `.gdignore`: the MCP undo snapshots hold old copies of our scripts, and without it `class_name Landscape` resolved to a stale copy.
+- The Mac's VM can't overwrite files Godot saved (Permission denied): copy elsewhere and `mv -f` over them. `device_commit_files` reads at most ~25 MB per staged file, so split big tars.
+- Never unpack anything inside the project except where it belongs (a second `terrain.gdextension` registers the classes twice).

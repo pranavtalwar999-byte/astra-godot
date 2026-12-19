@@ -32,11 +32,11 @@ func build(heights: PackedFloat32Array, n: int) -> bool:
 		ta.set("normal_texture", load(T3D + "tex_%s_nr.png" % names[i]))
 		ta.set("uv_scale", scales[i])
 		ta.set("detiling_rotation", 0.3)
-		assets.call("set_texture", i, ta)
+		assets.call("set_texture_asset", i, ta)
 	terrain.set("assets", assets)
 	var mat = terrain.get("material")
 	if mat:
-		mat.set("auto_shader", false)
+		mat.set("auto_shader_enabled", false)
 		mat.set("show_checkered", false)
 	# images
 	var himg := Image.create_from_data(n, n, false, Image.FORMAT_RF, heights.to_byte_array())

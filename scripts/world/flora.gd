@@ -1,6 +1,7 @@
 extends Node3D
 ## Grass, trees and palms over the valley, all moving in one wind; drifting leaves and pollen
-## around the camera, and the sound of the wind. Everything is instanced (MultiMesh).
+## around the camera, and the sound of the wind. Everything is instanced (MultiMesh), apart from
+## the plaza's big shade tree (see big_tree()).
 
 var land: Landscape
 var rng := RandomNumberGenerator.new()

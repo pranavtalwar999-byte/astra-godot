@@ -16,6 +16,7 @@ var max_rise := 0.2
 var body: CollisionObject3D        # excluded from the ray
 var ik_weight := 1.0               # the owner fades this (0 in the air)
 var forward_axis := Vector3(0, 0, 1)
+var facing: Node3D                 # the node whose +Z is "forward" (knees point that way)
 var knee_axis := Vector3(1, 0, 0)
 # look-at
 var head_bone := ""
@@ -89,9 +90,10 @@ func _process_modification() -> void:
 		var delta_skel := sg_inv.basis * Vector3(0, _pel, 0)
 		skel.set_bone_pose_position(hb, skel.get_bone_pose_position(hb) + pg.basis.inverse() * delta_skel)
 	# legs
-	var fwd_skel := sg_inv.basis * (body.global_transform.basis * forward_axis if body else forward_axis)
+	var face_n: Node3D = facing if facing else body
+	var fwd_skel := sg_inv.basis * (face_n.global_transform.basis * forward_axis if face_n else forward_axis)
 	for i in _ids.size():
-		var rest := offs[i] - _pel
+		var rest: float = float(offs[i]) - _pel
 		if absf(rest) < 0.002 and absf(_pel) < 0.002:
 			continue
 		var ids: Array = _ids[i]
