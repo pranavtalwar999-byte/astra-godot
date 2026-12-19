@@ -472,3 +472,25 @@ func _process(dt: float) -> void:
 	(_leaves.process_material as ParticleProcessMaterial).direction = Vector3(wind.x, 0.05, wind.y)
 	(_motes.process_material as ParticleProcessMaterial).direction = Vector3(wind.x, 0.05, wind.y)
 	_leaves.speed_scale = 0.6 + strength * 0.7
+
+## The village's big shade tree (a banyan-like broadleaf) at `pos`, with a trunk collider.
+func big_tree(pos: Vector3, H: float) -> void:
+	var m := _broadleaf_mesh(4242, H)
+	var mats := _tree_mats("res://assets/textures/foliage/leaf_cluster.png", H, Color(0.8, 0.74, 0.68), 0.06)
+	m.surface_set_material(0, mats[0])
+	m.surface_set_material(1, mats[1])
+	var mi := MeshInstance3D.new()
+	mi.name = "PlazaTree"
+	mi.mesh = m
+	mi.position = pos
+	mi.scale = Vector3(1.35, 1.0, 1.35)       # wider crown, thicker trunk
+	add_child(mi)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = H * 0.035 * 1.25 * 1.35 + 0.1
+	cyl.height = 6.0
+	cs.shape = cyl
+	body.position = pos + Vector3(0, 3.0, 0)
+	body.add_child(cs)
+	add_child(body)

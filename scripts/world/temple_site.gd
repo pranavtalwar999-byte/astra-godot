@@ -24,7 +24,9 @@ func build(water_mat: Material) -> void:
 	_tank(water_mat)
 
 func _bridge() -> void:
-	var base_y := DECK_Y - DECK * BRIDGE_SCALE
+	# the stairs at each end come down to the model's base: put that on the ground (y 0) so the ends
+	# meet the gopuram and the temple court instead of dipping into a trench
+	var base_y := 0.0
 	var pier_mat: StandardMaterial3D
 	for i in SPANS:
 		var b: Node3D = load(BRIDGE).instantiate()

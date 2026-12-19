@@ -25,6 +25,10 @@ var normals := PackedVector3Array()
 var ring_n := 0
 var ring_h := PackedFloat32Array()
 
+## Draw the valley floor with the Terrain3D extension when it is installed (our chunk meshes
+## otherwise). Collision stays our HeightMapShape3D either way.
+const USE_TERRAIN3D := true
+
 ## Build everything. Call once, before anything that needs height_at().
 func build() -> void:
 	var t0 := Time.get_ticks_msec()
@@ -33,8 +37,16 @@ func build() -> void:
 	blog("baked loaded")
 	_make_material()
 	blog("material")
-	_build_chunks()
-	blog("chunks")
+	var t3d_done := false
+	if USE_TERRAIN3D:
+		var tw := preload("res://scripts/world/terrain3d_world.gd").new()
+		tw.name = "Terrain3DWorld"
+		add_child(tw)
+		t3d_done = tw.build(heights, N)
+		blog("terrain3d " + str(t3d_done))
+	if not t3d_done:
+		_build_chunks()
+		blog("chunks")
 	_build_skirt()
 	blog("skirt")
 	_build_ring()
@@ -140,6 +152,14 @@ func _make_material() -> void:
 	terrain_mat.set_shader_parameter("dirt_a", load("res://assets/textures/ground/red_mud_stones_a.jpg"))
 	terrain_mat.set_shader_parameter("dirt_n", load("res://assets/textures/ground/red_mud_stones_n.jpg"))
 	terrain_mat.set_shader_parameter("noise_tex", load("res://assets/textures/wind_noise.png"))
+	# village floor: packed-earth yards and flagstone lanes, painted by tools/bake_world.py
+	terrain_mat.set_shader_parameter("vmask", load(WORLD_DIR + "village_mask.png"))
+	var vj = JSON.parse_string(FileAccess.get_file_as_string(WORLD_DIR + "village.json"))
+	if vj is Dictionary:
+		var r: Dictionary = vj["mask"]
+		terrain_mat.set_shader_parameter("vmask_rect", Vector4(r["x0"], r["z0"], r["w"], r["h"]))
+	terrain_mat.set_shader_parameter("flag_a", load("res://assets/textures/ground/flagstone_a.jpg"))
+	terrain_mat.set_shader_parameter("flag_n", load("res://assets/textures/ground/flagstone_n.jpg"))
 	terrain_mat.set_shader_parameter("conf_z", conf_z)
 	terrain_mat.set_shader_parameter("conf_wl", wl_big(river_x(conf_z)))
 

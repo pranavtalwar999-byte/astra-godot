@@ -13,6 +13,10 @@ uniform sampler2D bank_n : hint_normal, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D rock_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D vmask : filter_linear, repeat_disable;          // village floor: R packed earth, G flagstones
+uniform vec4 vmask_rect = vec4(-90.0, -100.0, 180.0, 180.0);
+uniform sampler2D flag_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D flag_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
 uniform float conf_z = -128.0;     // where the tributary joins the big river
 uniform float conf_wl = -6.94;
@@ -47,10 +51,12 @@ void fragment() {
 	float nz2 = texture(noise_tex, xz * 0.031).g;
 
 	// --- masks ---
-	float village = 1.0 - smoothstep(-5.0, 5.0, sd_box(xz, village_half) + (nz2 - 0.5) * 12.0 + (nz - 0.5) * 8.0);
-	// the trodden path from the street to the gopuram, and the open ground in front of the gate
-	float path = 1.0 - smoothstep(-1.0, 2.0, sd_box(xz - vec2(0.0, -62.0), vec2(3.2, 21.0)) + (nz2 - 0.5) * 3.0);
-	path = max(path, 1.0 - smoothstep(-2.0, 3.0, sd_box(xz - vec2(0.0, -80.0), vec2(13.0, 8.0)) + (nz2 - 0.5) * 6.0));
+	vec2 muv = (xz - vmask_rect.xy) / vmask_rect.zw;
+	vec4 vm = (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) ? texture(vmask, muv) : vec4(0.0);
+	float village = smoothstep(0.1, 0.6, vm.r + (nz2 - 0.5) * 0.25);
+	float paved = smoothstep(0.35, 0.65, vm.g);
+	// the open ground in front of the gopuram
+	float path = 1.0 - smoothstep(-2.0, 3.0, sd_box(xz - vec2(0.0, -80.0), vec2(13.0, 8.0)) + (nz2 - 0.5) * 6.0);
 	// the temple complex court on the north bank
 	path = max(path, 1.0 - smoothstep(-2.0, 4.0, sd_box(xz - vec2(0.0, -201.0), vec2(16.0, 27.0)) + (nz2 - 0.5) * 6.0));
 	village = max(village, path);
@@ -86,6 +92,14 @@ void fragment() {
 		vec3 dc = texture(dirt_a, xz * 0.25).rgb * mix(0.9, 1.05, nz2);
 		col = mix(col, dc, village);
 		n = normalize(mix(n, nrm_y(dirt_n, xz * 0.25, wnrm, 1.0), village));
+	}
+	if (paved > 0.001) {
+		// flagstone lanes, the plaza and the street to the gate
+		vec2 fu = xz * 0.25;
+		vec3 fc = texture(flag_a, fu).rgb * mix(0.88, 1.04, nz2);
+		col = mix(col, fc, paved);
+		n = normalize(mix(n, nrm_y(flag_n, fu, wnrm, 1.2), paved));
+		rough = mix(rough, 0.78, paved);
 	}
 	if (rock > 0.001) {
 		// triplanar so cliffs don't stretch

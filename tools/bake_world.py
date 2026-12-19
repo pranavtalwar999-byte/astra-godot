@@ -133,6 +133,103 @@ FAR_Z = -201.0      # the temple complex on the north bank (its gateway faces th
 TANK = (0.0, -197.0, 12.0, 7.5)      # centre x, centre z, half x, half z
 TANK_WL = -0.9
 
+# ------------------------------------------------------------------ village layout (organic, not in rows)
+# Houses scatter round a plaza with a big shade tree, each turned roughly to face it; lanes run
+# from the plaza to every front door. Written to assets/world/village.json for village.gd, and the
+# floor (packed earth + flagstone lanes) to village_mask.png for the terrain shader.
+VR = np.random.default_rng(1234)
+PLAZA_R = 13.0
+HOUSES = []
+_tries = 0
+while len(HOUSES) < 15 and _tries < 20000:
+    _tries += 1
+    hx, hz = VR.uniform(-60, 46), VR.uniform(-48, 52)
+    if ((hx + 7) / 54) ** 2 + ((hz - 2) / 51) ** 2 > 1.0 or math.hypot(hx, hz) < 23.0:
+        continue
+    if abs(hx - float(river_x(hz))) < 27.0 or (abs(hx) < 9 and hz < -28) or (abs(hx) < 7 and hz > 30):
+        continue
+    if any(math.hypot(hx - h[0], hz - h[1]) < 18.0 for h in HOUSES):
+        continue
+    yaw = math.atan2(-hx, -hz) + VR.uniform(-0.45, 0.45)       # +z (front door) roughly towards the plaza
+    HOUSES.append([hx, hz, yaw, "kerala" if VR.random() < 0.5 else "chola", VR.uniform(1.25, 1.42)])
+
+
+def h_local(hs, lx, lz):
+    """house-local (x, z) -> world (x, z); Godot yaw maps local +z to (sin, cos)"""
+    x0, z0, yaw = hs[0], hs[1], hs[2]
+    return x0 + lx * math.cos(yaw) + lz * math.sin(yaw), z0 - lx * math.sin(yaw) + lz * math.cos(yaw)
+
+
+LANES = []      # (x0, z0, x1, z1) segments
+
+
+def _seg_d(px, pz, x0, z0, x1, z1):
+    vx, vz = x1 - x0, z1 - z0
+    t = max(0.0, min(1.0, ((px - x0) * vx + (pz - z0) * vz) / max(vx * vx + vz * vz, 1e-6)))
+    return math.hypot(px - (x0 + t * vx), pz - (z0 + t * vz))
+
+
+# lanes as a branching network (minimum spanning tree over the plaza and the front doors), so
+# paths wander from door to door like a real village instead of all radiating from the centre;
+# a lane that would cut through another house costs a lot, and each lane bends a little.
+_doors = [h_local(hs, 0.0, 5.6 * hs[4]) for hs in HOUSES]
+_nodes = [(0.0, 0.0)] + _doors
+
+
+def _cost(i, j):
+    (x0, z0), (x1, z1) = _nodes[i], _nodes[j]
+    c = math.hypot(x1 - x0, z1 - z0)
+    for k, hs in enumerate(HOUSES):
+        if k + 1 in (i, j):
+            continue
+        if _seg_d(hs[0], hs[1], x0, z0, x1, z1) < 7.5 * hs[4]:
+            c += 200.0
+    return c
+
+
+_in = {0}
+while len(_in) < len(_nodes):
+    best = None
+    for i in _in:
+        for j in range(len(_nodes)):
+            if j in _in:
+                continue
+            c = _cost(i, j)
+            if best is None or c < best[0]:
+                best = (c, i, j)
+    _, i, j = best
+    (x0, z0), (x1, z1) = _nodes[i], _nodes[j]
+    if i == 0:                               # start at the plaza edge, not its centre
+        d = math.hypot(x1, z1)
+        x0, z0 = x1 / d * (PLAZA_R - 1.0), z1 / d * (PLAZA_R - 1.0)
+    mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+    L = math.hypot(x1 - x0, z1 - z0)
+    off = VR.uniform(-0.15, 0.15) * L
+    mx, mz = mx + (z1 - z0) / L * off, mz - (x1 - x0) / L * off
+    LANES.append((x0, z0, mx, mz))
+    LANES.append((mx, mz, x1, z1))
+    _in.add(j)
+N_HOUSE_LANES = len(LANES)
+LANES.append((0.0, -PLAZA_R + 1.0, 0.0, -74.0))    # the street north to the gopuram
+LANES.append((0.0, PLAZA_R - 1.0, 0.0, 70.0))      # the road south
+
+
+def seg_dist(x, z, s):
+    x0, z0, x1, z1 = s
+    vx, vz = x1 - x0, z1 - z0
+    t = np.clip(((x - x0) * vx + (z - z0) * vz) / (vx * vx + vz * vz), 0, 1)
+    return np.hypot(x - (x0 + t * vx), z - (z0 + t * vz))
+
+
+def village_flat(x, z):
+    """0..1: how strongly the ground is levelled for the village (houses, plaza, lanes)"""
+    m = 1.0 - ss(PLAZA_R + 3.0, PLAZA_R + 20.0, np.hypot(x, z))
+    for hs in HOUSES:
+        m = np.maximum(m, 1.0 - ss(8.5 * hs[4] / 1.35, 22.0, np.hypot(x - hs[0], z - hs[1])))
+    for ln in LANES:
+        m = np.maximum(m, 1.0 - ss(3.0, 14.0, seg_dist(x, z, ln)))
+    return m
+
 
 def height(x, z):
     d = np.hypot(x, z * 0.85)
@@ -146,7 +243,7 @@ def height(x, z):
     r = n_ridge.fbm(x, z, 0.0042, 5, ridged=True) * 0.5 + 0.5
     h += mm * (r * r * 95.0 + 18.0) * (1.0 + 1.6 * ss(300, 1000, d))
     # flat sites: village, the gate on the bluff, the far temple
-    vm = 1.0 - ss(0, 28, sd_box(x, z, 34.0, 46.0))
+    vm = village_flat(x, z)
     vm = np.maximum(vm, 1.0 - ss(0, 12, sd_box(x, z - GATE_Z, 16.0, 10.0)))
     h = h * (1 - vm)
     fm = 1.0 - ss(0, 20, sd_box(x, z - FAR_Z, 24.0, 30.0))
@@ -217,14 +314,147 @@ def bilinear(A, x, z):
 def fertility(x, z):
     h = bilinear(Hd, x, z)
     ny = bilinear(NY, x, z)
-    vd = np.minimum(np.minimum(sd_box(x, z, 30.0, 42.0), sd_box(x, z - GATE_Z, 14.0, 9.0)), sd_box(x, z + 62.0, 0.5, 21.0))   # village, gate, path
+    vd = np.minimum(sd_box(x, z - GATE_Z, 14.0, 9.0), sd_box(x, z + 62.0, 0.5, 21.0))   # gate, path
     vd = np.minimum(vd, sd_box(x, z - FAR_Z, 20.0, 27.0))
     wlv, dw = water_near(x, z)
     above = np.where(dw < 25.0, h - wlv, 10.0)
     f = ss(4, 12, vd) * ss(0.7, 2.0, above) * ss(0.86, 0.93, ny)
+    f = f * (1.0 - ss(0.12, 0.45, earth_at(x, z)))                       # grass right up to the dirt paths
+    for hs in HOUSES:                                                     # but not through the house floors
+        f = f * ss(4.6 * hs[4], 6.2 * hs[4], np.hypot(x - hs[0], z - hs[1]))
     f *= (np.abs(x) < 250) & (np.abs(z) < 250)
     p = n_patch.fbm(x, z, 0.018, 3) * 0.5 + 0.5
     return f * (0.45 + 0.55 * ss(0.25, 0.6, p)), h
+
+
+# ------------------------------------------------------------------ village floor mask + layout file
+VM_X0, VM_Z0, VM_RES = -90.0, -100.0, 0.5          # mask covers x -90..90, z -100..80 at 0.5 m
+VM_W, VM_H = 360, 360
+_g = np.arange(VM_W) * VM_RES + VM_X0 + VM_RES / 2
+_gz = np.arange(VM_H) * VM_RES + VM_Z0 + VM_RES / 2
+MX_, MZ_ = np.meshgrid(_g, _gz)
+_wob = n_patch.fbm(MX_, MZ_, 0.15, 3) * 1.2
+# village floor: no paving any more. The whole village is grass; the lanes are worn dirt paths
+# (bushes grow along their edges), each door has a small trodden yard and the plaza is packed earth.
+_wob2 = n_patch.fbm(MX_ + 40, MZ_ - 17, 0.6, 2) * 0.35          # ragged path edges
+earth = 1.0 - ss(PLAZA_R - 2.0, PLAZA_R + 1.5, np.hypot(MX_, MZ_) + _wob * 1.5)
+for hs in HOUSES:
+    dx, dz = h_local(hs, 0.0, 5.4 * hs[4])
+    earth = np.maximum(earth, 1.0 - ss(2.4 * hs[4], 4.2 * hs[4], np.hypot(MX_ - dx, MZ_ - dz) + _wob * 1.5))
+for i, ln in enumerate(LANES):
+    d = seg_dist(MX_, MZ_, ln)
+    wide = 1.5 if i >= N_HOUSE_LANES else 1.05
+    earth = np.maximum(earth, 1.0 - ss(wide, wide + 0.9, d + _wob * 0.6 + _wob2))
+paved = np.zeros_like(earth)
+from PIL import Image as _Im
+_Im.fromarray(np.dstack([earth * 255, paved * 255, np.zeros_like(earth)]).clip(0, 255).astype(np.uint8), "RGB").save(os.path.join(out, "village_mask.png"))
+
+
+def earth_at(x, z):
+    fx = np.clip((np.asarray(x) - VM_X0) / VM_RES - 0.5, 0, VM_W - 1.001)
+    fz = np.clip((np.asarray(z) - VM_Z0) / VM_RES - 0.5, 0, VM_H - 1.001)
+    inside = (np.asarray(x) > VM_X0) & (np.asarray(x) < VM_X0 + VM_W * VM_RES) & (np.asarray(z) > VM_Z0) & (np.asarray(z) < VM_Z0 + VM_H * VM_RES)
+    i, j = fx.astype(int), fz.astype(int)
+    tx, tz = fx - i, fz - j
+    e = (earth[j, i] * (1 - tx) + earth[j, i + 1] * tx) * (1 - tz) + (earth[j + 1, i] * (1 - tx) + earth[j + 1, i + 1] * tx) * tz
+    return np.where(inside, e, 0.0)
+
+
+def near_house(x, z, r):
+    return any(math.hypot(x - hs[0], z - hs[1]) < r * hs[4] / 1.35 for hs in HOUSES)
+
+
+LR = np.random.default_rng(77)
+breakables, lanterns = [], []
+KINDS_B = ["ceramic_pot", "planter_pot_clay", "wicker_basket_01", "wicker_basket_02", "wooden_bucket_01", "crate", "crate", "ceramic_pot"]
+for hs in HOUSES:
+    sc = hs[4]
+    for sx in (-1, 1):
+        wx, wz = h_local(hs, sx * 2.3 * sc, 5.0 * sc)
+        lanterns.append([wx, float(bilinear(Hd, np.array(wx), np.array(wz))), wz])
+    for _ in range(LR.integers(2, 5)):
+        side = LR.choice([-1, 1])
+        lx, lz = side * LR.uniform(4.9, 5.6) * sc, LR.uniform(-3.5, 3.0) * sc
+        if LR.random() < 0.35:
+            lx, lz = LR.uniform(-3.5, 3.5) * sc, -LR.uniform(5.0, 5.8) * sc     # behind the house
+        wx, wz = h_local(hs, lx, lz)
+        breakables.append([KINDS_B[LR.integers(len(KINDS_B))], wx, float(bilinear(Hd, np.array(wx), np.array(wz))), wz, float(LR.uniform(0, 6.283))])
+# a few along the plaza and the street
+for _ in range(14):
+    a = LR.uniform(0, 6.283)
+    r = PLAZA_R + LR.uniform(1.5, 3.0)
+    wx, wz = math.cos(a) * r, math.sin(a) * r
+    if any(seg_dist(np.array(wx), np.array(wz), ln) < 2.2 for ln in LANES):
+        continue
+    breakables.append([KINDS_B[LR.integers(len(KINDS_B))], wx, 0.0, wz, float(LR.uniform(0, 6.283))])
+# bushes along the dirt paths and in clumps between houses; lamp posts along the lanes
+bushes, lamps = [], []
+BUSH_K = ["shrub_03", "shrub_03", "fern_02", "shrub_03", "fern_02", "rock_moss_set_02"]
+for i, ln in enumerate(LANES):
+    pts = np.array(ln, dtype=float).reshape(-1, 2)
+    seglen = np.hypot(np.diff(pts[:, 0]), np.diff(pts[:, 1]))
+    L = float(seglen.sum())
+    wide = 1.5 if i >= N_HOUSE_LANES else 1.05
+    t = LR.uniform(0, 3)
+    lamp_t = 8.0
+    while t < L:
+        k = int(np.searchsorted(np.cumsum(seglen), t))
+        k = min(k, len(seglen) - 1)
+        u = (t - (np.cumsum(seglen)[k] - seglen[k])) / max(seglen[k], 1e-6)
+        px = pts[k, 0] + (pts[k + 1, 0] - pts[k, 0]) * u
+        pz = pts[k, 1] + (pts[k + 1, 1] - pts[k, 1]) * u
+        tx, tz = (pts[k + 1, 0] - pts[k, 0]) / max(seglen[k], 1e-6), (pts[k + 1, 1] - pts[k, 1]) / max(seglen[k], 1e-6)
+        for side in (-1, 1):
+            if LR.random() < 0.55:
+                off = wide + LR.uniform(1.2, 2.4)
+                bx, bz = px - tz * side * off, pz + tx * side * off
+                if near_house(bx, bz, 6.5) or math.hypot(bx, bz) < PLAZA_R + 1.5 or float(earth_at(bx, bz)) > 0.3:
+                    continue
+                if any(seg_dist(np.array(bx), np.array(bz), l2) < 1.8 for l2 in LANES):
+                    continue
+                bushes.append([BUSH_K[LR.integers(len(BUSH_K))], bx, float(bilinear(Hd, np.array(bx), np.array(bz))), bz, float(LR.uniform(0, 6.283)), float(LR.uniform(0.8, 1.5))])
+        if t >= lamp_t:
+            lamp_t = t + LR.uniform(16, 22)
+            side = 1 if (len(lamps) % 2) else -1
+            lx, lz = px - tz * side * (wide + 0.9), pz + tx * side * (wide + 0.9)
+            if not near_house(lx, lz, 6.0) and math.hypot(lx, lz) > PLAZA_R + 1.0:
+                lamps.append([lx, float(bilinear(Hd, np.array(lx), np.array(lz))), lz])
+        t += LR.uniform(1.6, 3.2)
+for a in np.linspace(0.4, 6.283 + 0.4, 6, endpoint=False):       # round the plaza
+    lx, lz = math.cos(a) * (PLAZA_R + 2.0), math.sin(a) * (PLAZA_R + 2.0)
+    if not any(seg_dist(np.array(lx), np.array(lz), l2) < 2.0 for l2 in LANES):
+        lamps.append([lx, 0.0, lz])
+for _ in range(70):                                               # clumps in the grass between houses
+    bx, bz = LR.uniform(-80, 80), LR.uniform(-75, 75)
+    if near_house(bx, bz, 7.0) or math.hypot(bx, bz) < PLAZA_R + 3 or float(earth_at(bx, bz)) > 0.05:
+        continue
+    if any(seg_dist(np.array(bx), np.array(bz), l2) < 3.0 for l2 in LANES) or abs(float(water_near(np.array(bx), np.array(bz))[1])) < 6:
+        continue
+    for _k in range(LR.integers(2, 5)):
+        cx, cz = bx + LR.uniform(-1.8, 1.8), bz + LR.uniform(-1.8, 1.8)
+        bushes.append([BUSH_K[LR.integers(len(BUSH_K))], cx, float(bilinear(Hd, np.array(cx), np.array(cz))), cz, float(LR.uniform(0, 6.283)), float(LR.uniform(0.8, 1.6))])
+print(f"{len(bushes)} bushes, {len(lamps)} lamp posts")
+# wander spots for villagers: round the plaza, at each door, along the street
+npc_spots = [[math.cos(a) * (PLAZA_R + 1.0), 0.0, math.sin(a) * (PLAZA_R + 1.0)] for a in np.linspace(0, 6.283, 10, endpoint=False)]
+for hs in HOUSES:
+    wx, wz = h_local(hs, 0.0, 7.0 * hs[4])
+    npc_spots.append([wx, float(bilinear(Hd, np.array(wx), np.array(wz))), wz])
+npc_spots += [[0.0, 0.0, z] for z in (-25.0, -45.0, -60.0, 25.0, 45.0)]
+VILLAGE = {
+    "houses": [{"x": h[0], "z": h[1], "yaw": h[2], "kind": h[3], "scale": h[4]} for h in HOUSES],
+    "plaza": {"x": 0.0, "z": 0.0, "r": PLAZA_R},
+    "lanes": LANES,
+    "breakables": breakables,
+    "lanterns": lanterns,
+    "npc_spots": npc_spots,
+    "bushes": bushes,
+    "lamps": lamps,
+    "chest_house": int(LR.integers(len(HOUSES))),
+    "mask": {"x0": VM_X0, "z0": VM_Z0, "w": VM_W * VM_RES, "h": VM_H * VM_RES},
+}
+import json as _json
+_json.dump(VILLAGE, open(os.path.join(out, "village.json"), "w"), indent=1)
+print(f"village: {len(HOUSES)} houses, {len(breakables)} breakables, chest in house {VILLAGE['chest_house']}")
 
 
 rng = np.random.default_rng(2026)
@@ -284,7 +514,11 @@ x = rng.uniform(-245, 245, T)
 zz = rng.uniform(-245, 245, T)
 h = bilinear(Hd, x, zz)
 ny = bilinear(NY, x, zz)
-vd = np.minimum(np.minimum(sd_box(x, zz, 30.0, 42.0), sd_box(x, zz - GATE_Z, 14.0, 9.0)), sd_box(x, zz - FAR_Z, 22.0, 30.0))
+vd = np.minimum(sd_box(x, zz - GATE_Z, 14.0, 9.0), sd_box(x, zz - FAR_Z, 22.0, 30.0))
+vd = np.minimum(vd, np.where(earth_at(x, zz) > 0.05, -1.0, 99.0))
+for hs in HOUSES:
+    vd = np.minimum(vd, np.hypot(x - hs[0], zz - hs[1]) - 9.0 * hs[4])
+vd = np.minimum(vd, np.hypot(x, zz) - (PLAZA_R + 6.0))
 dr = np.abs(x - river_x(zz))
 wlv, dw = water_near(x, zz)
 above = np.where(dw < 25.0, h - wlv, 10.0)
@@ -315,16 +549,17 @@ cand = []
 for _ in range(450):
     r = rng.random()
     if r < 0.55:
-        bx, bz = rng.choice([-1, 1]) * rng.uniform(25.5, 40.0), rng.uniform(-44, 46)
+        hs = HOUSES[int(rng.integers(len(HOUSES)))]
+        bx, bz = h_local(hs, rng.uniform(-9, 9) * hs[4], rng.uniform(-13, -7.5) * hs[4])
     elif r < 0.75:
-        bx, bz = rng.choice([-1, 1]) * rng.uniform(16.0, 30.0), rng.uniform(-86, -46)
+        bx, bz = rng.choice([-1, 1]) * rng.uniform(14.0, 28.0), rng.uniform(-86, -40)
     else:
         zr = rng.uniform(-100, 150)
         bx, bz = float(river_x(zr)) + rng.choice([-1, 1]) * rng.uniform(9, 22), zr
     cand.append((bx, bz))
 bananas = 0
 for bx, bz in cand:
-    if abs(bx) < 9 or (abs(bx) < 12 and -96 < bz < -38) or (sd_box(np.array(bx), np.array(bz - FAR_Z), 22.0, 30.0) < 2.0) or (sd_box(np.array(bx), np.array(bz - GATE_Z), 13.0, 8.0) < 1.5):
+    if near_house(bx, bz, 7.2) or float(earth_at(bx, bz)) > 0.25 or math.hypot(bx, bz) < PLAZA_R + 4 or abs(bx) < 9 or (abs(bx) < 12 and -96 < bz < -38) or (sd_box(np.array(bx), np.array(bz - FAR_Z), 22.0, 30.0) < 2.0) or (sd_box(np.array(bx), np.array(bz - GATE_Z), 13.0, 8.0) < 1.5):
         continue
     hh = float(bilinear(Hd, np.array(bx), np.array(bz)))
     wv, dv = water_near(np.array(bx), np.array(bz))

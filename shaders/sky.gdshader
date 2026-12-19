@@ -14,6 +14,28 @@ uniform sampler2D cloud_detail : filter_linear_mipmap, repeat_enable;
 uniform float coverage = 0.48;
 uniform float wind_speed = 0.006;
 uniform vec2 wind_dir = vec2(0.9, -0.43);
+// day cycle (scripts/world/day_cycle.gd): 0 day .. 1 night; disc brightness (sun 18, moon ~3);
+// cloud brightness follows the light
+uniform float night = 0.0;
+uniform float disc_gain = 18.0;
+uniform float cloud_bright = 1.0;
+
+float hash3(vec3 p) {
+	p = fract(p * vec3(443.897, 441.423, 437.195));
+	p += dot(p, p.yzx + 19.19);
+	return fract((p.x + p.y) * p.z);
+}
+
+float stars(vec3 d) {
+	vec3 q = d * 260.0;
+	vec3 id = floor(q);
+	float h = hash3(id);
+	float on = step(0.9965, h);
+	vec3 c = id + 0.5 + (vec3(hash3(id + 1.7), hash3(id + 3.1), hash3(id + 5.3)) - 0.5) * 0.6;
+	float r = length(q - c);
+	float tw = 0.6 + 0.4 * sin(TIME * (1.5 + h * 4.0) + h * 40.0);
+	return on * smoothstep(0.55, 0.0, r) * tw * (0.4 + 0.6 * fract(h * 97.0));
+}
 
 float clouds(vec2 p, float t) {
 	vec2 w = normalize(wind_dir) * t * wind_speed;
@@ -40,7 +62,10 @@ void sky() {
 
 	// sun disc (not in reflections, it would be a hot spot on water)
 	if (!AT_CUBEMAP_PASS) {
-		sky += sun_col * 18.0 * smoothstep(sun_size, sun_size + 0.00015, sun_dot);
+		sky += sun_col * disc_gain * smoothstep(sun_size, sun_size + 0.00015, sun_dot);
+		if (night > 0.01 && up > 0.0) {
+			sky += vec3(0.85, 0.9, 1.0) * stars(d) * night * 2.2 * smoothstep(0.0, 0.25, up);
+		}
 	}
 
 	// clouds on a dome: project the view ray onto a plane, fade at the horizon
@@ -55,7 +80,7 @@ void sky() {
 		vec3 cc = mix(lit, dark, clamp(shade - cov * 0.35, 0.0, 1.0) * 0.9);
 		cc += sun_col * pow(sun_dot, 8.0) * (1.0 - cov) * 1.4;          // silver lining near the sun
 		float fade = smoothstep(0.0, 0.14, up);
-		sky = mix(sky, cc * mix(1.0, 1.25, hz), cov * fade * 0.92);
+		sky = mix(sky, cc * mix(1.0, 1.25, hz) * cloud_bright, cov * fade * 0.92);
 	}
 	COLOR = sky;
 }
